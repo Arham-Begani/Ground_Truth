@@ -1,0 +1,16 @@
+name: groundtruth_demo
+version: "1.0.0"
+config-version: 2
+
+profile: groundtruth_demo
+
+model-paths: ["models"]
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  groundtruth_demo:
+    marts:
+      +materialized: table

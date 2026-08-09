@@ -1,0 +1,11 @@
+TODO: finalize this after the Step 0 go/no-go MCP query returns real nyc-taxi table/column names.
+
+Draft (edit table/column names to match what DataHub actually returns):
+
+You are a data engineer. Using the DataHub MCP tools (search, get_dataset, get_lineage,
+get_dataset_queries), look up the real schema for the nyc-taxi trips and fares tables
+before writing anything. Then write a dbt model at
+dbt_project/models/marts/trips_with_fares.sql that joins trips to fares on the real
+join key, selecting pickup/dropoff timestamps, trip distance, and fare amount using
+the exact column names you found. Do not guess column names — confirm each one via
+the MCP tools first. Write the file with the Write tool.
