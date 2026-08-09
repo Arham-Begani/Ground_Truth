@@ -25,8 +25,8 @@ for the real generated model.
 ```
                      ┌─────────────────────────┐
    Prompt ──────────▶│   Agent (Claude Code,    │
-"add a model joining  │   headless pipeline)     │
- trips → fares"        └───────────┬─────────────┘
+"report on orders     │   headless pipeline)     │
+ that were refunded"   └───────────┬─────────────┘
                                     │
                     ① query real schema/lineage/glossary
                                     ▼
@@ -54,9 +54,18 @@ for the real generated model.
 
 - **Agent runtime:** Claude Code headless mode (`claude -p --output-format stream-json`)
 - **Metadata source:** [DataHub MCP Server](https://github.com/acryldata/mcp-server-datahub) against a local `datahub docker quickstart` instance
-- **Sample data:** DataHub's `nyc-taxi` demo dataset (~500k trips, 3-stage pipeline, includes a planted data-freshness issue)
+- **Sample data:** DataHub's `showcase-ecommerce` demo datapack (~1,050 entities across Snowflake, Looker, PowerBI, Tableau, dbt, Spark, Postgres, S3)
 - **Code target:** dbt models (SQL)
 - **PR mechanics:** `gh` CLI against this repo
+
+### Why this prompt is a good hallucination trap
+
+The real schema has no standalone "refunds" table — return/refund data lives as a
+`return_date` column inside `ORDER_ITEMS` / `ORDER_DETAILS`, joined back to `ORDERS`
+on `order_id`. An ungrounded LLM asked to "join orders to refunds" will very plausibly
+invent an entire `refunds` table with columns like `refund_id`/`refund_amount` that
+don't exist. Groundtruth discovers the real structure via DataHub first and generates
+against what's actually there.
 
 ## Setup
 
@@ -67,7 +76,7 @@ Prerequisites: Docker Desktop, Python 3.10+, [`uv`](https://docs.astral.sh/uv/),
 python3 -m pip install --upgrade acryl-datahub
 datahub docker quickstart
 datahub init --username datahub --password datahub
-datahub datapack load nyc-taxi
+datahub datapack load showcase-ecommerce
 
 # 2. Get an access token
 # Log into http://localhost:9002 (datahub/datahub) -> Settings -> Access Tokens
@@ -96,6 +105,19 @@ dbt_project/              Minimal dbt scaffold the generated model lands in
 examples/                 Captured grounded vs. ungrounded output
 logs/                     Raw stream-json logs of the MCP tool calls
 ```
+
+## Troubleshooting
+
+- If the DataHub MCP server shows `status: "failed"` in Claude Code, it's almost always
+  `uvx` not being resolvable in the subprocess's PATH (common when Claude Code is invoked
+  from an IDE extension). Fix: copy `mcp-config.json` to `mcp-config.local.json`
+  (gitignored) and replace `"command": "uvx"` with the absolute path to `uvx`, or run
+  `claude` from a plain terminal where `uvx` is on PATH.
+- The `datahub` CLI's local-file ingestion source mishandles Windows paths (it treats the
+  `C:` drive letter as a URL scheme) as of v1.7.0. If `datahub datapack load` fails with
+  `KeyError: 'Did not find a registered class for c'`, patch
+  `site-packages/datahub/ingestion/fs/fs_base.py`'s `get_path_schema` to treat a
+  single-letter scheme as `file`.
 
 ## Why this matters
 
