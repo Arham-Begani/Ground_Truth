@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: order_entry
+    description: Raw order entry tables (Snowflake), grounded via DataHub.
+    database: order_entry_db
+    schema: order_entry
+    tables:
+      - name: orders
+      - name: order_items
