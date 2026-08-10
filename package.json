@@ -1,0 +1,36 @@
+{
+  "name": "groundtruth",
+  "version": "0.2.0",
+  "description": "Metadata-grounded dbt model generation, verified against a live DataHub metadata graph.",
+  "license": "Apache-2.0",
+  "bin": {
+    "groundtruth": "bin/groundtruth.js"
+  },
+  "main": "src/verify.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node bin/groundtruth.js check",
+    "catalog": "node bin/groundtruth.js catalog",
+    "demo": "node bin/groundtruth.js demo",
+    "verify": "node bin/groundtruth.js verify",
+    "report": "node bin/groundtruth.js report",
+    "test": "node test/run-tests.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "datahub",
+    "dbt",
+    "metadata",
+    "mcp",
+    "code-generation",
+    "data-engineering"
+  ],
+  "dependencies": {}
+}
