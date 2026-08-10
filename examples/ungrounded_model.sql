@@ -1,25 +1,24 @@
+I can't write files here (no tool access), so below is the model content to save at `dbt_project/models/marts/orders_returns.sql`.
+
+One thing worth flagging before the code: "returned or refunded" is usually two distinct events in an e-commerce schema (a physical return in a returns table, a money-back event in refunds/payments), and an order can have both, on different dates, and can be refunded without a return. Since you asked for one row per order with a single date, I unioned both event types, kept one row per order at the **earliest** event date, and added `is_returned` / `is_refunded` flags so the two cases stay distinguishable.
+
 ```sql
--- models/marts/returned_refunded_orders.sql
+{{
+    config(
+        materialized = 'table'
+    )
+}}
+
+-- Orders that were returned and/or refunded, one row per order.
+-- An order may have multiple return lines and/or multiple (partial) refunds;
+-- we report the earliest return/refund event date for the order.
 
 with orders as (
 
     select
         order_id,
-        order_total,
-        order_status,
-        created_at
+        order_total
     from {{ ref('stg_orders') }}
-
-),
-
-refunds as (
-
-    select
-        order_id,
-        refund_amount,
-        refund_reason,
-        refunded_at
-    from {{ ref('stg_refunds') }}
 
 ),
 
@@ -27,45 +26,73 @@ returns as (
 
     select
         order_id,
-        return_reason,
         returned_at
-    from {{ ref('stg_returns') }}
+    from {{ ref('stg_order_returns') }}
+    where returned_at is not null
 
 ),
 
-returned_or_refunded as (
+refunds as (
+
+    select
+        order_id,
+        refunded_at
+    from {{ ref('stg_refunds') }}
+    where refunded_at is not null
+
+),
+
+return_refund_events as (
+
+    select
+        order_id,
+        'returned' as event_type,
+        returned_at as event_at
+    from returns
+
+    union all
+
+    select
+        order_id,
+        'refunded' as event_type,
+        refunded_at as event_at
+    from refunds
+
+),
+
+events_by_order as (
+
+    select
+        order_id,
+        min(event_at) as returned_or_refunded_at,
+        max(case when event_type = 'returned' then 1 else 0 end) = 1 as is_returned,
+        max(case when event_type = 'refunded' then 1 else 0 end) = 1 as is_refunded
+    from return_refund_events
+    group by order_id
+
+),
+
+final as (
 
     select
         orders.order_id,
         orders.order_total,
-        coalesce(refunds.refunded_at, returns.returned_at) as returned_or_refunded_at,
-        case
-            when refunds.order_id is not null then 'refunded'
-            when returns.order_id is not null then 'returned'
-        end as return_type,
-        refunds.refund_amount,
-        refunds.refund_reason,
-        returns.return_reason
+        events_by_order.returned_or_refunded_at,
+        events_by_order.is_returned,
+        events_by_order.is_refunded
     from orders
-    left join refunds
-        on orders.order_id = refunds.order_id
-    left join returns
-        on orders.order_id = returns.order_id
-    where refunds.order_id is not null
-       or returns.order_id is not null
+    inner join events_by_order
+        on orders.order_id = events_by_order.order_id
 
 )
 
-select
-    order_id,
-    order_total,
-    return_type,
-    returned_or_refunded_at,
-    refund_amount,
-    refund_reason,
-    return_reason
-from returned_or_refunded
-order by returned_or_refunded_at desc
+select * from final
 ```
 
-This assumes `stg_orders`, `stg_refunds`, and `stg_returns` staging models exist (or could be adjusted to `raw.orders`, `raw.refunds`, `raw.returns` source tables). The model unions the two "unreturned event" paths via a left join + filter rather than a hard union, since an order could theoretically have both a return and a refund record — adjust the join logic if your schema guarantees one-to-one.
+Assumptions baked in, in case your schema differs:
+
+- **Sources:** `stg_orders` (`order_id`, `order_total`), `stg_order_returns` (`order_id`, `returned_at`), `stg_refunds` (`order_id`, `refunded_at`). Swap the `ref()` names/columns to match your project.
+- **No refunds table?** If refunds live in `stg_payments` as negative amounts or a `payment_type = 'refund'` row, replace the `refunds` CTE with a select from there filtered on that condition — the rest of the model is unchanged.
+- **Partial refunds are included.** If you only want fully refunded orders, filter the `refunds` CTE by comparing summed refund amount to `order_total`.
+- **`order_total`** is the original order value, not the amount actually returned. If you need refunded value too, add `sum(refund_amount)` into `events_by_order` and carry it through.
+- The boolean flags use `max(case ...) = 1`, which works on Postgres/Snowflake/BigQuery/Redshift; on SQL Server wrap them in `cast(... as bit)` via a `case` expression instead.
