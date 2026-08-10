@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# Shared setup: loads .env and resolves the Claude Code CLI binary.
+# Shared setup for the wrapper scripts.
+#
+# The real implementation lives in the Node CLI (bin/groundtruth.js), which is
+# cross-platform and does its own .env loading and binary resolution. These
+# scripts stay as a convenience for the documented bash workflow.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
-
-if command -v claude >/dev/null 2>&1; then
-  CLAUDE_BIN="claude"
-else
-  CLAUDE_BIN="$(find "$HOME/.vscode/extensions" -maxdepth 1 -iname "anthropic.claude-code-*" 2>/dev/null | sort -V | tail -1)/resources/native-binary/claude.exe"
-fi
-
-if [ ! -x "$CLAUDE_BIN" ] && ! command -v claude >/dev/null 2>&1; then
-  echo "ERROR: could not find the Claude Code CLI binary. Install it or check the extension path." >&2
+if ! command -v node >/dev/null 2>&1; then
+  echo "ERROR: node (>= 18) is required. Install it from https://nodejs.org" >&2
   exit 1
 fi
 
-export CLAUDE_BIN REPO_ROOT
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$NODE_MAJOR" -lt 18 ]; then
+  echo "ERROR: node >= 18 required, found $(node -v)" >&2
+  exit 1
+fi
+
+groundtruth() {
+  node "$REPO_ROOT/bin/groundtruth.js" "$@"
+}
+
+export REPO_ROOT
