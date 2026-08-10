@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groundtruth — grounding report</title>
+<style>
+/* Neutrals carry a slight cool bias toward the steel-teal accent, so the greys
+   read as chosen rather than inherited. Semantic colours (verified / invented /
+   orphaned) are deliberately separate from the accent — they carry the meaning
+   here, and the accent stays quiet. */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#171a21; --muted:#646d7c; --line:#e2e6ec;
+  --code-bg:#f0f2f6; --accent:#1f6f8b; --accent-soft:#e2eef3;
+  --ok:#0f7b3f; --ok-bg:#ddf3e5; --bad:#b4231f; --bad-bg:#fce4e2;
+  --warn:#8a5a00; --warn-bg:#fbeed2;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101319; --panel:#171b23; --ink:#e6e9ef; --muted:#949daf; --line:#262d39;
+    --code-bg:#0c0f14; --accent:#5fb3d4; --accent-soft:#16303c;
+    --ok:#5fd699; --ok-bg:#0f3222; --bad:#ff8f85; --bad-bg:#3d1815;
+    --warn:#efc46b; --warn-bg:#352a0f;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101319; --panel:#171b23; --ink:#e6e9ef; --muted:#949daf; --line:#262d39;
+  --code-bg:#0c0f14; --accent:#5fb3d4; --accent-soft:#16303c;
+  --ok:#5fd699; --ok-bg:#0f3222; --bad:#ff8f85; --bad-bg:#3d1815;
+  --warn:#efc46b; --warn-bg:#352a0f;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;
+     -webkit-font-smoothing:antialiased}
+.wrap{max-width:1280px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.eyebrow{font-family:var(--mono);font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;
+         color:var(--accent);margin:0}
+h1{font-size:1.75rem;margin:0;letter-spacing:-.025em;text-wrap:balance;font-weight:640}
+h2{font-size:1.05rem;margin:38px 0 14px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-family:var(--mono);font-size:.72rem;margin:0;text-transform:uppercase;letter-spacing:.12em;
+   color:var(--muted);font-weight:600}
+.sub{color:var(--muted);font-size:.93rem;margin:0;max-width:68ch}
+.sub strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.prompt{margin:6px 0 0;padding:13px 15px;background:var(--panel);border:1px solid var(--line);
+        border-left:3px solid var(--accent);border-radius:0 7px 7px 0;font-size:.9rem;max-width:78ch}
+.prompt b{display:block;font-family:var(--mono);font-size:.68rem;text-transform:uppercase;
+          letter-spacing:.14em;color:var(--muted);margin-bottom:5px;font-weight:600}
+
+/* The verdict is the summary-before-detail: it must resolve at a glance. */
+.verdict{margin:12px 0 8px;padding:20px 22px;border-radius:10px;border:1px solid var(--line);
+         background:var(--panel);display:flex;flex-direction:column;gap:8px;
+         box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.verdict p{margin:0;font-size:.95rem}
+.verdict .big{font-size:1.22rem;font-weight:640;letter-spacing:-.015em;text-wrap:balance}
+.verdict .big em{font-style:normal;color:var(--bad);font-variant-numeric:tabular-nums}
+.verdict .big em.ok{color:var(--ok)}
+.verdict ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:5px;
+            grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.verdict li{color:var(--muted);font-size:.85rem;display:flex;gap:8px;align-items:baseline}
+.verdict li::before{content:"✗";color:var(--bad);font-weight:700;font-size:.8rem}
+.verdict code{color:var(--bad);font-weight:600;font-family:var(--mono);font-size:.82rem}
+
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+     box-shadow:0 1px 2px rgba(0,0,0,.04)}
+/* A severity stripe encodes the column's state in form, not just in number. */
+.col.is-bad{border-top:3px solid var(--bad)}
+.col.is-good{border-top:3px solid var(--ok)}
+.col > header{padding:14px 16px;border-bottom:1px solid var(--line);margin:0;display:block}
+.col > header h3{margin:0}
+.col .body{padding:16px}
+
+.score{padding:16px}
+.score-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.badge{font-family:var(--mono);font-size:.66rem;font-weight:700;letter-spacing:.12em;
+       padding:4px 9px;border-radius:4px}
+.badge.good{background:var(--ok-bg);color:var(--ok)}
+.badge.bad{background:var(--bad-bg);color:var(--bad)}
+.pct{font-size:2.1rem;font-weight:650;letter-spacing:-.035em;font-variant-numeric:tabular-nums;
+     line-height:1}
+.pct small{font-size:.85rem;color:var(--muted);margin-left:1px;font-weight:500}
+.score.good .pct{color:var(--ok)} .score.bad .pct{color:var(--bad)}
+.bar{height:6px;border-radius:999px;background:var(--code-bg);margin:13px 0 16px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--bad)}
+.score.good .bar i{background:var(--ok)}
+.stats{margin:0;display:grid;gap:7px}
+.stats > div{display:flex;justify-content:space-between;gap:12px;font-size:.86rem;
+             align-items:baseline}
+.stats dt{color:var(--muted);margin:0}
+.stats dd{margin:0;font-variant-numeric:tabular-nums;font-weight:650;font-family:var(--mono);
+          font-size:.88rem}
+.stats dd.bad-num{color:var(--bad)} .stats dd.good-num{color:var(--ok)}
+.prov{margin:14px 0 0;padding:9px 11px;border-radius:6px;font-size:.82rem;line-height:1.45}
+.prov b{font-weight:650}
+.prov.good{background:var(--ok-bg);color:var(--ok)}
+.prov.bad{background:var(--warn-bg);color:var(--warn)}
+
+pre.sql{margin:0;padding:14px 0;background:var(--code-bg);border-top:1px solid var(--line);
+        font-family:var(--mono);font-size:.78rem;line-height:1.7;overflow-x:auto;
+        max-height:620px;overflow-y:auto;tab-size:2}
+pre.sql .ln{display:block;padding:0 16px 0 52px;position:relative;white-space:pre}
+pre.sql .ln::before{content:attr(data-n);position:absolute;left:0;width:38px;text-align:right;
+                    color:var(--muted);opacity:.5;font-size:.71rem;user-select:none;
+                    font-variant-numeric:tabular-nums}
+mark{background:none;padding:1px 3px;border-radius:3px;font-weight:600;cursor:help}
+mark.v-verified{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 -1.5px 0 var(--ok)}
+mark.v-hallucinated{background:var(--bad-bg);color:var(--bad);box-shadow:inset 0 -1.5px 0 var(--bad)}
+mark.v-orphaned{background:var(--warn-bg);color:var(--warn);box-shadow:inset 0 -1.5px 0 var(--warn)}
+
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:.79rem;color:var(--muted);margin:0}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.swatch{width:11px;height:11px;border-radius:3px;display:inline-block;flex:none}
+.swatch.v{background:var(--ok)} .swatch.h{background:var(--bad)} .swatch.o{background:var(--warn)}
+
+table.findings{width:100%;border-collapse:collapse;font-size:.83rem;margin-top:4px}
+table.findings th{text-align:left;font-family:var(--mono);font-weight:600;color:var(--muted);
+                  font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;padding:6px 8px;
+                  border-bottom:1px solid var(--line)}
+table.findings td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.findings tr:last-child td{border-bottom:0}
+table.findings td.num{color:var(--muted);font-variant-numeric:tabular-nums;width:42px;
+                      font-family:var(--mono);font-size:.78rem}
+table.findings code{font-family:var(--mono);font-size:.79rem;background:var(--code-bg);
+                    padding:1px 5px;border-radius:4px}
+.pill{font-family:var(--mono);font-size:.64rem;font-weight:700;letter-spacing:.08em;padding:2px 7px;
+      border-radius:4px;text-transform:uppercase;white-space:nowrap}
+.pill.v-verified{background:var(--ok-bg);color:var(--ok)}
+.pill.v-hallucinated{background:var(--bad-bg);color:var(--bad)}
+.pill.v-orphaned{background:var(--warn-bg);color:var(--warn)}
+.hint{color:var(--warn)}
+.muted{color:var(--muted);font-size:.88rem}
+
+ol.timeline{list-style:none;margin:0;padding:0;font-size:.82rem}
+ol.timeline li{display:flex;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}
+ol.timeline li:last-child{border-bottom:0}
+ol.timeline code{font-family:var(--mono);font-weight:600;min-width:172px;flex:none}
+ol.timeline li.dh code{color:var(--accent)}
+ol.timeline li.other code{color:var(--muted);font-weight:400}
+ol.timeline .arg{color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+                 font-family:var(--mono);font-size:.78rem}
+ol.timeline .bytes{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.75rem;flex:none}
+
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);
+       font-size:.79rem;max-width:80ch;line-height:1.6}
+footer code{font-family:var(--mono);font-size:.76rem}
+.scroll{overflow-x:auto}
+
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{body{background:#fff}.col{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Groundtruth · verification report</p>
+  <h1>The same prompt, generated twice — then checked against the real warehouse</h1>
+  <p class="sub">Every table and column in both models was graded against the live DataHub metadata graph:
+     <strong>67</strong> datasets, <strong>816</strong> columns,
+     captured 2026-08-10 13:32 UTC.</p>
+  <div class="prompt"><b>the prompt, given to both</b>Write a dbt model that reports on orders that were returned or refunded. For each
+such order, include the order id, order total, and the date it was returned/refunded.
+Save it as dbt_project/models/marts/orders_returns.sql.</div>
+</header>
+
+
+  <div class="verdict">
+    <p class="big">The ungrounded run invented <em>5</em>
+       things that do not exist.
+       The grounded run invented <em class="ok">0</em>.</p>
+    <p class="sub">
+      Ungrounded scored 0% grounded;
+      the grounded run scored 100%
+      across 7 checked references.
+    </p>
+    <ul><li><code>ref('stg_orders')</code> no such table in DataHub</li><li><code>returned_at</code> no such column anywhere in DataHub</li><li><code>ref('stg_order_returns')</code> no such table in DataHub</li><li><code>refunded_at</code> no such column anywhere in DataHub</li><li><code>ref('stg_refunds')</code> no such table in DataHub</li></ul>
+  </div>
+
+<h2>The two models, annotated</h2>
+<div class="legend">
+  <span><i class="swatch v"></i> verified against DataHub</span>
+  <span><i class="swatch h"></i> does not exist</span>
+  <span><i class="swatch o"></i> read from a table that does not exist</span>
+</div>
+
+<div class="cols" style="margin-top:12px">
+  <section class="col is-bad">
+    <header><h3>Ungrounded — no DataHub access</h3></header>
+    
+    <div class="score bad">
+      <div class="score-top">
+        <span class="badge bad">HALLUCINATED</span>
+        <span class="pct">0<small>%</small></span>
+      </div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <dl class="stats">
+        <div><dt>references verified</dt><dd>0 / 3</dd></div>
+        <div><dt>invented tables</dt><dd class="bad-num">3</dd></div>
+        <div><dt>unresolvable columns</dt><dd class="bad-num">8</dd></div>
+        <div><dt>DataHub queries made</dt><dd class="">0</dd></div>
+      </dl>
+      <p class="prov bad"><b>Provenance:</b> no DataHub queries were made. Nothing here was looked up.</p>
+    </div>
+    <pre class="sql"><span class="ln" data-n="1">{{</span>
+<span class="ln" data-n="2">    config(</span>
+<span class="ln" data-n="3">        materialized = 'table'</span>
+<span class="ln" data-n="4">    )</span>
+<span class="ln" data-n="5">}}</span>
+<span class="ln" data-n="6"> </span>
+<span class="ln" data-n="7">-- Orders that were returned and/or refunded, one row per order.</span>
+<span class="ln" data-n="8">-- An order may have multiple return lines and/or multiple (partial) refunds;</span>
+<span class="ln" data-n="9">-- we report the earliest return/refund event date for the order.</span>
+<span class="ln" data-n="10"> </span>
+<span class="ln" data-n="11">with orders as (</span>
+<span class="ln" data-n="12"> </span>
+<span class="ln" data-n="13">    select</span>
+<span class="ln" data-n="14">        <mark class="v-orphaned" data-tip="exists elsewhere, but not on any table read here">order_id</mark>,</span>
+<span class="ln" data-n="15">        <mark class="v-orphaned" data-tip="exists elsewhere, but not on any table read here">order_total</mark></span>
+<span class="ln" data-n="16">    from <mark class="v-hallucinated" data-tip="no such dataset in DataHub — did you mean: orders, order_history">{{ ref('stg_orders') }}</mark></span>
+<span class="ln" data-n="17"> </span>
+<span class="ln" data-n="18">),</span>
+<span class="ln" data-n="19"> </span>
+<span class="ln" data-n="20">returns as (</span>
+<span class="ln" data-n="21"> </span>
+<span class="ln" data-n="22">    select</span>
+<span class="ln" data-n="23">        <mark class="v-orphaned" data-tip="exists elsewhere, but not on any table read here">order_id</mark>,</span>
+<span class="ln" data-n="24">        <mark class="v-orphaned" data-tip="invented — on 0 of 67 datasets — did you mean: return_date, return_status, updated_at">returned_at</mark></span>
+<span class="ln" data-n="25">    from <mark class="v-hallucinated" data-tip="no such dataset in DataHub — did you mean: order_details">{{ ref('stg_order_returns') }}</mark></span>
+<span class="ln" data-n="26">    where <mark class="v-orphaned" data-tip="invented — on 0 of 67 datasets — did you mean: return_date, return_status, updated_at">returned_at</mark> is not null</span>
+<span class="ln" data-n="27"> </span>
+<span class="ln" data-n="28">),</span>
+<span class="ln" data-n="29"> </span>
+<span class="ln" data-n="30">refunds as (</span>
+<span class="ln" data-n="31"> </span>
+<span class="ln" data-n="32">    select</span>
+<span class="ln" data-n="33">        <mark class="v-orphaned" data-tip="exists elsewhere, but not on any table read here">order_id</mark>,</span>
+<span class="ln" data-n="34">        <mark class="v-orphaned" data-tip="invented — on 0 of 67 datasets — did you mean: updated_at">refunded_at</mark></span>
+<span class="ln" data-n="35">    from <mark class="v-hallucinated" data-tip="no such dataset in DataHub">{{ ref('stg_refunds') }}</mark></span>
+<span class="ln" data-n="36">    where <mark class="v-orphaned" data-tip="invented — on 0 of 67 datasets — did you mean: updated_at">refunded_at</mark> is not null</span>
+<span class="ln" data-n="37"> </span>
+<span class="ln" data-n="38">),</span>
+<span class="ln" data-n="39"> </span>
+<span class="ln" data-n="40">return_refund_events as (</span>
+<span class="ln" data-n="41"> </span>
+<span class="ln" data-n="42">    select</span>
+<span class="ln" data-n="43">        order_id,</span>
+<span class="ln" data-n="44">        'returned' as event_type,</span>
+<span class="ln" data-n="45">        returned_at as event_at</span>
+<span class="ln" data-n="46">    from returns</span>
+<span class="ln" data-n="47"> </span>
+<span class="ln" data-n="48">    union all</span>
+<span class="ln" data-n="49"> </span>
+<span class="ln" data-n="50">    select</span>
+<span class="ln" data-n="51">        order_id,</span>
+<span class="ln" data-n="52">        'refunded' as event_type,</span>
+<span class="ln" data-n="53">        refunded_at as event_at</span>
+<span class="ln" data-n="54">    from refunds</span>
+<span class="ln" data-n="55"> </span>
+<span class="ln" data-n="56">),</span>
+<span class="ln" data-n="57"> </span>
+<span class="ln" data-n="58">events_by_order as (</span>
+<span class="ln" data-n="59"> </span>
+<span class="ln" data-n="60">    select</span>
+<span class="ln" data-n="61">        order_id,</span>
+<span class="ln" data-n="62">        min(event_at) as returned_or_refunded_at,</span>
+<span class="ln" data-n="63">        max(case when event_type = 'returned' then 1 else 0 end) = 1 as is_returned,</span>
+<span class="ln" data-n="64">        max(case when event_type = 'refunded' then 1 else 0 end) = 1 as is_refunded</span>
+<span class="ln" data-n="65">    from return_refund_events</span>
+<span class="ln" data-n="66">    group by order_id</span>
+<span class="ln" data-n="67"> </span>
+<span class="ln" data-n="68">),</span>
+<span class="ln" data-n="69"> </span>
+<span class="ln" data-n="70">final as (</span>
+<span class="ln" data-n="71"> </span>
+<span class="ln" data-n="72">    select</span>
+<span class="ln" data-n="73">        orders.order_id,</span>
+<span class="ln" data-n="74">        orders.order_total,</span>
+<span class="ln" data-n="75">        events_by_order.returned_or_refunded_at,</span>
+<span class="ln" data-n="76">        events_by_order.is_returned,</span>
+<span class="ln" data-n="77">        events_by_order.is_refunded</span>
+<span class="ln" data-n="78">    from orders</span>
+<span class="ln" data-n="79">    inner join events_by_order</span>
+<span class="ln" data-n="80">        on orders.order_id = events_by_order.order_id</span>
+<span class="ln" data-n="81"> </span>
+<span class="ln" data-n="82">)</span>
+<span class="ln" data-n="83"> </span>
+<span class="ln" data-n="84">select * from final</span>
+<span class="ln" data-n="85"> </span></pre>
+  </section>
+  <section class="col is-good">
+    <header><h3>Grounded — queried DataHub first</h3></header>
+    
+    <div class="score good">
+      <div class="score-top">
+        <span class="badge good">GROUNDED</span>
+        <span class="pct">100<small>%</small></span>
+      </div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <dl class="stats">
+        <div><dt>references verified</dt><dd>7 / 7</dd></div>
+        <div><dt>invented tables</dt><dd class="">0</dd></div>
+        <div><dt>unresolvable columns</dt><dd class="">0</dd></div>
+        <div><dt>DataHub queries made</dt><dd class="good-num">9</dd></div>
+      </dl>
+      <p class="prov good"><b>Provenance:</b> 9 live DataHub queries returned 122.3 KB of real metadata before a line of SQL was written.</p>
+    </div>
+    <pre class="sql"><span class="ln" data-n="1">-- orders_returns</span>
+<span class="ln" data-n="2">--</span>
+<span class="ln" data-n="3">-- WHAT WAS ASKED FOR VS. WHAT THE WAREHOUSE HAS</span>
+<span class="ln" data-n="4">--</span>
+<span class="ln" data-n="5">-- The request was for orders that were &quot;returned or refunded&quot;. Verified against</span>
+<span class="ln" data-n="6">-- DataHub, this warehouse tracks RETURNS ONLY. There is no refund concept in the</span>
+<span class="ln" data-n="7">-- catalog: no refunds / credit-memo / chargeback dataset exists, and no</span>
+<span class="ln" data-n="8">-- refund_amount, refund_date or refund_status field appears on any dataset. The</span>
+<span class="ln" data-n="9">-- catalog's own &quot;Returns &amp; Refunds&quot; data product (doc: E-Commerce Data Catalog)</span>
+<span class="ln" data-n="10">-- resolves to exactly two assets -- order_items (return_date) and order_details --</span>
+<span class="ln" data-n="11">-- confirming refunds are not modelled separately upstream. This model therefore</span>
+<span class="ln" data-n="12">-- reports returns. The refunded half of the request cannot be answered from the</span>
+<span class="ln" data-n="13">-- warehouse as it stands; it would need a new source feed from the payments system.</span>
+<span class="ln" data-n="14">--</span>
+<span class="ln" data-n="15">-- The requested &quot;date it was returned/refunded&quot; is also not a single value per</span>
+<span class="ln" data-n="16">-- order. Returns are recorded per LINE ITEM (order_items.return_date), so an order</span>
+<span class="ln" data-n="17">-- whose items came back on different days has several return dates. This model is</span>
+<span class="ln" data-n="18">-- one row per order and exposes first/last return date plus the line-item counts</span>
+<span class="ln" data-n="19">-- needed to distinguish a fully returned order from a partial one.</span>
+<span class="ln" data-n="20">--</span>
+<span class="ln" data-n="21">-- SOURCE (fields below all confirmed present in DataHub)</span>
+<span class="ln" data-n="22">--   order_entry_db.analytics.order_details -- Snowflake table, also a dbt model in</span>
+<span class="ln" data-n="23">--   the order_entry_db project. Grain: one row per order line item.</span>
+<span class="ln" data-n="24">--     order_id      NUMBER</span>
+<span class="ln" data-n="25">--     order_total   FLOAT    order-header value, repeated on every line of the order</span>
+<span class="ln" data-n="26">--     line_item_id  NUMBER</span>
+<span class="ln" data-n="27">--     line_total    FLOAT    unit_price * quantity</span>
+<span class="ln" data-n="28">--     return_date   VARCHAR  date item was returned; NULL = not returned</span>
+<span class="ln" data-n="29">--     return_status VARCHAR  'Returned' / 'Not Returned', derived from return_date</span>
+<span class="ln" data-n="30">--</span>
+<span class="ln" data-n="31">--   order_details is the documented default for analytics. order_details_replica is</span>
+<span class="ln" data-n="32">--   an exact copy for query load balancing and is not used here. The Postgres</span>
+<span class="ln" data-n="33">--   order_entry tables are the operational source and are not queried directly.</span>
+<span class="ln" data-n="34">--</span>
+<span class="ln" data-n="35">-- NOTES ON THE COLUMNS BELOW</span>
+<span class="ln" data-n="36">--   order_total is GMV at point of sale. Per the Orders Table doc it is captured at</span>
+<span class="ln" data-n="37">--   order creation and does NOT deduct returns, so it is the value of the order as</span>
+<span class="ln" data-n="38">--   placed, not the amount left after the return. returned_item_value (sum of</span>
+<span class="ln" data-n="39">--   line_total over returned lines) is the closest confirmed proxy for the value</span>
+<span class="ln" data-n="40">--   sent back, since no refund amount is recorded anywhere.</span>
+<span class="ln" data-n="41">--</span>
+<span class="ln" data-n="42">--   return_date is a VARCHAR in both order_items and order_details, so it is cast</span>
+<span class="ln" data-n="43">--   with try_to_date. Rows with an unparseable value still count as returned, but</span>
+<span class="ln" data-n="44">--   surface as a NULL date rather than failing the build.</span>
+<span class="ln" data-n="45">--</span>
+<span class="ln" data-n="46">--   order_status is deliberately not filtered on. Its schema type (NUMBER, with</span>
+<span class="ln" data-n="47">--   &quot;1=Pending, 2=Processing, 3=Shipped&quot;) disagrees with the Orders Table doc,</span>
+<span class="ln" data-n="48">--   which describes string statuses ('Cancelled', 'On Hold'). The encoding could</span>
+<span class="ln" data-n="49">--   not be confirmed, so no cancellation filter is applied. Add one here once the</span>
+<span class="ln" data-n="50">--   status domain is settled if cancelled orders should be excluded.</span>
+<span class="ln" data-n="51"> </span>
+<span class="ln" data-n="52">with order_lines as (</span>
+<span class="ln" data-n="53"> </span>
+<span class="ln" data-n="54">    select</span>
+<span class="ln" data-n="55">        <mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">order_id</mark>,</span>
+<span class="ln" data-n="56">        <mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">line_item_id</mark>,</span>
+<span class="ln" data-n="57">        <mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">order_total</mark>,</span>
+<span class="ln" data-n="58">        <mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">line_total</mark>,</span>
+<span class="ln" data-n="59">        <mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">return_date</mark>,</span>
+<span class="ln" data-n="60">        try_to_date(<mark class="v-verified" data-tip="on analytics.order_details (dbt, snowflake)">return_date</mark>) as returned_on</span>
+<span class="ln" data-n="61"> </span>
+<span class="ln" data-n="62">    from <mark class="v-verified" data-tip="analytics.order_details (dbt, snowflake)">{{ source('analytics', 'order_details') }}</mark></span>
+<span class="ln" data-n="63"> </span>
+<span class="ln" data-n="64">),</span>
+<span class="ln" data-n="65"> </span>
+<span class="ln" data-n="66">returns_by_order as (</span>
+<span class="ln" data-n="67"> </span>
+<span class="ln" data-n="68">    -- Aggregate every line of the order, not just the returned ones, so that</span>
+<span class="ln" data-n="69">    -- total_line_items is a true denominator for the return.</span>
+<span class="ln" data-n="70">    select</span>
+<span class="ln" data-n="71">        order_id,</span>
+<span class="ln" data-n="72"> </span>
+<span class="ln" data-n="73">        -- order_total is constant across the order's lines; max() just picks it.</span>
+<span class="ln" data-n="74">        max(order_total) as order_total,</span>
+<span class="ln" data-n="75"> </span>
+<span class="ln" data-n="76">        min(case when return_date is not null then returned_on end) as first_return_date,</span>
+<span class="ln" data-n="77">        max(case when return_date is not null then returned_on end) as last_return_date,</span>
+<span class="ln" data-n="78"> </span>
+<span class="ln" data-n="79">        count(distinct case when return_date is not null then line_item_id end) as returned_line_items,</span>
+<span class="ln" data-n="80">        count(distinct line_item_id) as total_line_items,</span>
+<span class="ln" data-n="81"> </span>
+<span class="ln" data-n="82">        sum(case when return_date is not null then line_total else 0 end) as returned_item_value</span>
+<span class="ln" data-n="83"> </span>
+<span class="ln" data-n="84">    from order_lines</span>
+<span class="ln" data-n="85">    group by order_id</span>
+<span class="ln" data-n="86"> </span>
+<span class="ln" data-n="87">)</span>
+<span class="ln" data-n="88"> </span>
+<span class="ln" data-n="89">select</span>
+<span class="ln" data-n="90">    order_id,</span>
+<span class="ln" data-n="91">    order_total,</span>
+<span class="ln" data-n="92">    first_return_date,</span>
+<span class="ln" data-n="93">    last_return_date,</span>
+<span class="ln" data-n="94">    returned_line_items,</span>
+<span class="ln" data-n="95">    total_line_items,</span>
+<span class="ln" data-n="96">    returned_item_value</span>
+<span class="ln" data-n="97"> </span>
+<span class="ln" data-n="98">from returns_by_order</span>
+<span class="ln" data-n="99">where returned_line_items &gt; 0</span>
+<span class="ln" data-n="100">order by first_return_date desc, order_id</span>
+<span class="ln" data-n="101"> </span></pre>
+  </section>
+</div>
+
+<h2>Every reference, checked</h2>
+<div class="cols">
+  <section class="col">
+    <header><h3>Ungrounded</h3></header>
+    <div class="body scroll">
+    <table class="findings">
+      <thead><tr><th>line</th><th>reference</th><th>verdict</th><th>what DataHub says</th></tr></thead>
+      <tbody>
+        <tr class="v-orphaned">
+              <td class="num">14</td>
+              <td><code>order_id</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>exists elsewhere, but not on any table read here</td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">15</td>
+              <td><code>order_total</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>exists elsewhere, but not on any table read here</td>
+            </tr>
+<tr class="v-hallucinated">
+              <td class="num">16</td>
+              <td><code>ref('stg_orders')</code></td>
+              <td><span class="pill v-hallucinated">hallucinated</span></td>
+              <td>no such dataset in DataHub <span class="hint">did you mean <code>orders</code> / <code>order_history</code>?</span></td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">23</td>
+              <td><code>order_id</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>exists elsewhere, but not on any table read here</td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">24</td>
+              <td><code>returned_at</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>invented — on 0 of 67 datasets <span class="hint">did you mean <code>return_date</code> / <code>return_status</code> / <code>updated_at</code>?</span></td>
+            </tr>
+<tr class="v-hallucinated">
+              <td class="num">25</td>
+              <td><code>ref('stg_order_returns')</code></td>
+              <td><span class="pill v-hallucinated">hallucinated</span></td>
+              <td>no such dataset in DataHub <span class="hint">did you mean <code>order_details</code>?</span></td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">26</td>
+              <td><code>returned_at</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>invented — on 0 of 67 datasets <span class="hint">did you mean <code>return_date</code> / <code>return_status</code> / <code>updated_at</code>?</span></td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">33</td>
+              <td><code>order_id</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>exists elsewhere, but not on any table read here</td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">34</td>
+              <td><code>refunded_at</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>invented — on 0 of 67 datasets <span class="hint">did you mean <code>updated_at</code>?</span></td>
+            </tr>
+<tr class="v-hallucinated">
+              <td class="num">35</td>
+              <td><code>ref('stg_refunds')</code></td>
+              <td><span class="pill v-hallucinated">hallucinated</span></td>
+              <td>no such dataset in DataHub</td>
+            </tr>
+<tr class="v-orphaned">
+              <td class="num">36</td>
+              <td><code>refunded_at</code></td>
+              <td><span class="pill v-orphaned">orphaned</span></td>
+              <td>invented — on 0 of 67 datasets <span class="hint">did you mean <code>updated_at</code>?</span></td>
+            </tr>
+      </tbody>
+    </table></div>
+  </section>
+  <section class="col">
+    <header><h3>Grounded</h3></header>
+    <div class="body scroll">
+    <table class="findings">
+      <thead><tr><th>line</th><th>reference</th><th>verdict</th><th>what DataHub says</th></tr></thead>
+      <tbody>
+        <tr class="v-verified">
+              <td class="num">55</td>
+              <td><code>order_id</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">56</td>
+              <td><code>line_item_id</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">57</td>
+              <td><code>order_total</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">58</td>
+              <td><code>line_total</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">59</td>
+              <td><code>return_date</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">60</td>
+              <td><code>return_date</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>on analytics.order_details (dbt, snowflake)</td>
+            </tr>
+<tr class="v-verified">
+              <td class="num">62</td>
+              <td><code>source('analytics', 'order_details')</code></td>
+              <td><span class="pill v-verified">verified</span></td>
+              <td>analytics.order_details (dbt, snowflake)</td>
+            </tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<h2>What the grounded run actually asked DataHub</h2>
+       <section class="col"><div class="body scroll">
+    <ol class="timeline">
+      <li class="other">
+            <code>ToolSearch</code>
+            <span class="arg">select:mcp__datahub__search,mcp__datahub__list_schema_fields,mcp__datahub__get_entities,mcp__datahub__get_lineage</span>
+            
+          </li>
+<li class="other">
+            <code>Bash</code>
+            <span class="arg">command=&quot;ls -la \&quot;C:/Users/moksh/AppData/Local/T</span>
+            <span class="bytes">150 B</span>
+          </li>
+<li class="other">
+            <code>Bash</code>
+            <span class="arg">command=&quot;find \&quot;C:/Users/moksh/AppData/Local/Tem</span>
+            <span class="bytes">88 B</span>
+          </li>
+<li class="dh">
+            <code>search</code>
+            <span class="arg">/q order*</span>
+            <span class="bytes">7.7 KB</span>
+          </li>
+<li class="other">
+            <code>Read</code>
+            <span class="arg">dbt_project.yml</span>
+            <span class="bytes">288 B</span>
+          </li>
+<li class="dh">
+            <code>search</code>
+            <span class="arg">/q return OR returns OR refund OR refunds OR rma OR chargeback</span>
+            <span class="bytes">5.6 KB</span>
+          </li>
+<li class="dh">
+            <code>get_entities</code>
+            <span class="arg">3 entities</span>
+            <span class="bytes">30.7 KB</span>
+          </li>
+<li class="dh">
+            <code>search</code>
+            <span class="arg">/q status OR state OR cancel*</span>
+            <span class="bytes">6.1 KB</span>
+          </li>
+<li class="dh">
+            <code>list_schema_fields</code>
+            <span class="arg">snowflake:analytics.order_details</span>
+            <span class="bytes">5.0 KB</span>
+          </li>
+<li class="dh">
+            <code>get_entities</code>
+            <span class="arg">dbt:analytics.order_details</span>
+            <span class="bytes">41.2 KB</span>
+          </li>
+<li class="dh">
+            <code>get_entities</code>
+            <span class="arg">postgres:order_entry.order_items</span>
+            <span class="bytes">4.1 KB</span>
+          </li>
+<li class="other">
+            <code>ToolSearch</code>
+            <span class="arg">select:mcp__datahub__grep_documents,mcp__datahub__search_documents</span>
+            
+          </li>
+<li class="dh">
+            <code>search_documents</code>
+            <span class="arg">/q refund OR return OR returns</span>
+            <span class="bytes">3.2 KB</span>
+          </li>
+<li class="dh">
+            <code>grep_documents</code>
+            <span class="arg">5 entities</span>
+            <span class="bytes">18.7 KB</span>
+          </li>
+<li class="other">
+            <code>Write</code>
+            <span class="arg">orders_returns.sql</span>
+            <span class="bytes">200 B</span>
+          </li>
+<li class="other">
+            <code>Write</code>
+            <span class="arg">_sources.yml</span>
+            <span class="bytes">194 B</span>
+          </li>
+    </ol></div></section>
+
+<footer>
+  Generated by <code>groundtruth report</code> ·
+  metadata source: DataHub GMS at http://localhost:8080 ·
+  verification runs directly against the GMS GraphQL API, independently of the MCP server the agent used.
+</footer>
+
+</div>
+</body>
+</html>
