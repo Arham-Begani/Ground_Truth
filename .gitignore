@@ -3,3 +3,8 @@ mcp-config.local.json
 __pycache__/
 *.pyc
 .DS_Store
+demo/*.mp4
+
+# Regenerable: catalog snapshot + per-run stats (groundtruth catalog / run)
+.groundtruth/
+node_modules/
