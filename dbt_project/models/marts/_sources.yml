@@ -1,0 +1,33 @@
+version: 2
+
+sources:
+  - name: analytics
+    description: >
+      Analytics layer in Snowflake. Produced by the separate order_entry_db dbt
+      project, so these are sources rather than refs from this project's point of view.
+    database: order_entry_db
+    schema: analytics
+    tables:
+      - name: order_details
+        description: >
+          Denormalized order view. Grain is one row per order line item, not one row
+          per order. Documented default for analytics; order_details_replica is an
+          exact copy for query load balancing and should not be used unless the data
+          platform team directs otherwise.
+        columns:
+          - name: order_id
+            description: Unique identifier for the order. Repeated across the order's line items.
+          - name: line_item_id
+            description: Line item sequence number within the order.
+          - name: order_total
+            description: >
+              Total value of the order at point of sale (GMV). Captured at order
+              creation and does not deduct returns.
+          - name: line_total
+            description: Total price for the line item (unit_price * quantity).
+          - name: return_date
+            description: >
+              Date the customer returned this item, NULL if not returned. Stored as a
+              string, so cast before use.
+          - name: return_status
+            description: "'Returned' / 'Not Returned'. Derived upstream from return_date."
