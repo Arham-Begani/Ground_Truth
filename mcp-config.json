@@ -1,8 +1,26 @@
 {
+  "_comment": [
+    "DataHub MCP server config for Claude Code.",
+    "",
+    "Note there is no '@latest' pin: with it, uvx re-resolves the package from the",
+    "network on every launch and cold start runs ~30s, which exceeds the agent's",
+    "default MCP startup budget and shows up as a silent status:\"failed\".",
+    "",
+    "For the fastest start (~13s instead of ~30s), install it once as a persistent",
+    "tool and point 'command' at the resulting binary:",
+    "  uv tool install mcp-server-datahub",
+    "  # then set command to ~/.local/bin/mcp-server-datahub (absolute path)",
+    "",
+    "If uvx is not resolvable from the agent subprocess (common when Claude Code is",
+    "launched from an IDE extension), copy this file to mcp-config.local.json",
+    "(gitignored) and use an absolute path for 'command'.",
+    "",
+    "Run `groundtruth check` to verify the server actually completes a handshake."
+  ],
   "mcpServers": {
     "datahub": {
       "command": "uvx",
-      "args": ["mcp-server-datahub@latest"],
+      "args": ["mcp-server-datahub"],
       "env": {
         "DATAHUB_GMS_URL": "${DATAHUB_GMS_URL}",
         "DATAHUB_GMS_TOKEN": "${DATAHUB_GMS_TOKEN}"

@@ -1,0 +1,34 @@
+version: 2
+
+# Declared from live DataHub, queried over MCP on 2026-08-10. Database and
+# schema come from the dataset URNs, e.g.
+#   urn:li:dataset:(urn:li:dataPlatform:snowflake,b2fd91.order_entry_db.order_entry.orders,PROD)
+# Both tables belong to the "Returns & Refunds" data product, which DataHub
+# describes as the authoritative source for returns and refund reporting.
+# Only the tables and columns orders_returns.sql actually reads are described.
+
+sources:
+  - name: order_entry
+    database: order_entry_db
+    schema: order_entry
+    description: >
+      Operational order-entry tables. Registered in DataHub as dbt Sources and
+      as physical Snowflake tables under ORDER_ENTRY_DB.ORDER_ENTRY.
+    tables:
+      - name: orders
+        description: Contains header information for customer orders.
+        columns:
+          - name: order_id
+            description: Unique identifier for the order.
+          - name: order_total
+            description: Total monetary value of the order.
+
+      - name: order_items
+        description: Contains line items for each order.
+        columns:
+          - name: order_id
+            description: Foreign key to the orders table.
+          - name: return_date
+            description: >
+              Date when item was returned if applicable. NULL means the item was
+              not returned. Stored as VARCHAR, not a date type.
