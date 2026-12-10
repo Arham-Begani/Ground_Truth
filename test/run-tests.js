@@ -219,6 +219,47 @@ test('a genuinely absent concept suggests nothing', () => {
   assert.deepStrictEqual(index.suggestTables('stg_refunds'), []);
 });
 
+// --- merged demo-model contract --------------------------------------------
+
+test('demo model retains the analytics returns-only contract', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const sql = fs.readFileSync(path.join(__dirname, '../dbt_project/models/marts/orders_returns.sql'), 'utf8');
+  const parsed = parse(sql);
+  const tables = parsed.blocks.flatMap((block) => block.tables);
+  assert.ok(tables.some((table) => table.kind === 'source' && table.parts.join('.') === 'analytics.order_details'));
+  const executable = maskLiterals(sql);
+  for (const column of ['first_return_date', 'last_return_date', 'returned_line_items', 'total_line_items', 'returned_item_value']) {
+    assert.ok(executable.includes(column), `missing returns contract column: ${column}`);
+  }
+  assert.ok(!executable.includes('returned_or_refunded_date'), 'returns must not be relabeled as refunds');
+  assert.ok(!/^(<{7}|={7}|>{7})/m.test(sql), 'merge markers must not remain');
+});
+
+test('dbt source names are declared only once across model YAML files', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const names = new Map();
+  function visit(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { visit(file); continue; }
+      if (!/\.ya?ml$/.test(entry.name)) continue;
+      // These project files use two-space indentation for source declarations.
+      const text = fs.readFileSync(file, 'utf8');
+      const afterSourcesHeader = text.split(/^sources:[ \t]*\r?$/m, 2)[1] ?? '';
+      const sources = afterSourcesHeader.split(/^[^\s#]/m, 1)[0];
+      for (const match of sources.matchAll(/^  - name: ([\w]+)\s*$/gm)) {
+        assert.ok(!names.has(match[1]), `duplicate source ${match[1]} in ${file} and ${names.get(match[1])}`);
+        names.set(match[1], file);
+      }
+    }
+  }
+  visit(path.join(__dirname, '../dbt_project/models'));
+  assert.ok(names.has('analytics'));
+  assert.ok(names.has('order_entry'));
+});
+
 // --- summary ---------------------------------------------------------------
 
 process.stdout.write(`\n${passed} passed, ${failed} failed\n`);
