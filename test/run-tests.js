@@ -247,7 +247,8 @@ test('dbt source names are declared only once across model YAML files', () => {
       if (!/\.ya?ml$/.test(entry.name)) continue;
       // These project files use two-space indentation for source declarations.
       const text = fs.readFileSync(file, 'utf8');
-      const sources = text.match(/^sources:\s*\n([\s\S]*?)(?=^\S|$)/m)?.[1] || '';
+      const afterSourcesHeader = text.split(/^sources:[ \t]*\r?$/m, 2)[1] ?? '';
+      const sources = afterSourcesHeader.split(/^[^\s#]/m, 1)[0];
       for (const match of sources.matchAll(/^  - name: ([\w]+)\s*$/gm)) {
         assert.ok(!names.has(match[1]), `duplicate source ${match[1]} in ${file} and ${names.get(match[1])}`);
         names.set(match[1], file);
